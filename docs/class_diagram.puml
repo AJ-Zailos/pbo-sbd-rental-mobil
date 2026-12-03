@@ -1,0 +1,231 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+title Class Diagram - Sistem Manajemen Rental Mobil (Python OOP & PySide6)
+
+' ==================== DOMAIN LAYER ====================
+abstract class BaseEntity {
+    + {abstract} validate(): None
+    + {abstract} to_dict(): dict
+}
+
+abstract class Person {
+    # _full_name: str
+    # _phone: str
+    # _address: str
+    + get_role_label(): str
+    + validate(): None
+}
+
+class Customer {
+    + customer_id: int
+    - _nik: str
+    - _driver_license_no: str
+    - _email: str
+    + get_role_label(): str
+    + to_dict(): dict
+}
+
+class Employee {
+    + employee_id: int
+    + branch_id: int
+    - _position: str
+    + hire_date: date
+    + get_role_label(): str
+    + to_dict(): dict
+}
+
+class Category {
+    + category_id: int
+    + category_name: str
+    + seat_capacity: int
+    + to_dict(): dict
+}
+
+class Branch {
+    + branch_id: int
+    + branch_name: str
+    + city: str
+    + to_dict(): dict
+}
+
+class Vehicle {
+    + vehicle_id: int
+    + category_id: int
+    + branch_id: int
+    + plate_number: str
+    - _daily_rate: Decimal
+    - _status: str
+    + assigned_date: date
+    + is_available(): bool
+    + lock_for_booking(): None
+    + lock_for_rental(): None
+    + send_to_maintenance(): None
+    + release_to_available(): None
+    + transfer_branch(target_branch_id: int): None
+}
+
+class Rental {
+    + rental_id: int
+    + customer_id: int
+    + vehicle_id: int
+    + employee_id: int
+    + start_date: date
+    + end_date: date
+    + daily_rate_applied: Decimal
+    + total_price: Decimal
+    + rental_status: str
+    + duration_days: int
+    + calculate_inclusive_total(): Decimal
+}
+
+class Payment {
+    + payment_id: int
+    + rental_id: int
+    + amount: Decimal
+    + payment_method: str
+    + payment_status: str
+}
+
+class VehicleReturn {
+    + return_id: int
+    + rental_id: int
+    + return_date: date
+    + late_days: int
+    + penalty_fee: Decimal
+    + condition_note: str
+}
+
+class Maintenance {
+    + maintenance_id: int
+    + vehicle_id: int
+    + service_date: date
+    + description: str
+    + cost: Decimal
+    + workshop_name: str
+}
+
+BaseEntity <|-- Person
+BaseEntity <|-- Category
+BaseEntity <|-- Branch
+BaseEntity <|-- Vehicle
+BaseEntity <|-- Rental
+BaseEntity <|-- Payment
+BaseEntity <|-- VehicleReturn
+BaseEntity <|-- Maintenance
+Person <|-- Customer
+Person <|-- Employee
+
+Customer "1" -- "0..*" Rental : makes >
+Employee "1" -- "0..*" Rental : handles >
+Employee "0..*" -- "1" Branch : works at >
+Vehicle "1" -- "0..*" Rental : rented in >
+Vehicle "0..*" -- "1" Category : belongs to >
+Vehicle "0..*" -- "1" Branch : assigned to >
+Vehicle "1" -- "0..*" Maintenance : has history >
+Rental "1" *-- "1..*" Payment : has >
+Rental "1" *-- "0..1" VehicleReturn : has >
+
+' ==================== STRATEGY PATTERN ====================
+abstract class PricingStrategy <<interface>> {
+    + {abstract} strategy_name: str
+    + {abstract} calculate_rental_total(daily_rate: Decimal, start_date: date, end_date: date): Decimal
+    + {abstract} calculate_late_penalty(daily_rate: Decimal, end_date: date, return_date: date): tuple
+}
+
+class StandardPricingStrategy {
+    + calculate_rental_total(...): Decimal
+    + calculate_late_penalty(...): tuple
+}
+
+class WeekendSurgePricingStrategy {
+    + calculate_rental_total(...): Decimal
+    + calculate_late_penalty(...): tuple
+}
+
+class CorporateMemberPricingStrategy {
+    + calculate_rental_total(...): Decimal
+    + calculate_late_penalty(...): tuple
+}
+
+PricingStrategy <|.. StandardPricingStrategy
+PricingStrategy <|.. WeekendSurgePricingStrategy
+PricingStrategy <|.. CorporateMemberPricingStrategy
+
+' ==================== DATA ACCESS & SERVICE ====================
+class DatabaseConnection <<Singleton>> {
+    - {static} _instance: DatabaseConnection
+    - _conn: Connection
+    - _sql_logs: list[SqlLogEntry]
+    + connect(): Connection
+    + transaction(): Cursor
+    + execute_readonly_select(sql: str): list[dict]
+}
+
+abstract class BaseRepository<T> {
+    + {abstract} find_by_id(entity_id: int): Optional[T]
+    + {abstract} find_all(): list[T]
+}
+
+class PostgresVehicleRepository {
+    - db: DatabaseConnection
+    + find_available(): list[Vehicle]
+    + transfer_branch(vehicle_id: int, target_branch_id: int): Vehicle
+}
+
+class PostgresCustomerRepository {
+    - db: DatabaseConnection
+    + upsert_by_nik(customer: Customer): Customer
+}
+
+class PostgresRentalRepository {
+    - db: DatabaseConnection
+    + create_rental_with_payment(...): dict
+    + process_vehicle_return(...): dict
+    + schedule_maintenance(...): dict
+    + cancel_booking_and_refund(rental_id: int): dict
+}
+
+BaseRepository <|-- PostgresVehicleRepository
+BaseRepository <|-- PostgresCustomerRepository
+BaseRepository <|-- PostgresRentalRepository
+PostgresVehicleRepository --> DatabaseConnection
+PostgresCustomerRepository --> DatabaseConnection
+PostgresRentalRepository --> DatabaseConnection
+
+class RentalService {
+    + vehicle_repo: BaseRepository
+    + customer_repo: BaseRepository
+    + rental_repo: BaseRepository
+    + pricing_strategy: PricingStrategy
+    + set_pricing_strategy(strategy: PricingStrategy): None
+    + create_rental_transaction(...): dict
+    + complete_vehicle_return(...): dict
+    + send_vehicle_to_maintenance(...): dict
+    + finish_maintenance_and_transfer_branch(...): Vehicle
+    + register_or_update_customer(...): Customer
+    + cancel_booking(rental_id: int): dict
+}
+
+RentalService --> PricingStrategy : uses >
+RentalService --> BaseRepository : uses >
+
+' ==================== GUI LAYER (PySide6) ====================
+abstract class BasePage {
+    + service: RentalService
+    + {abstract} refresh(): None
+    + run_guarded(action_fn, success_msg: str): bool
+}
+
+class MainWindow {
+    - service: RentalService
+    - db: DatabaseConnection
+    - _pages: list[BasePage]
+    + switch_page(index: int): None
+    + refresh_all(): None
+    + toggle_theme(): None
+}
+
+MainWindow o-- "6" BasePage
+BasePage --> RentalService
+@enduml
