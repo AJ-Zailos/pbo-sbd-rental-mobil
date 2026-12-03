@@ -1,4 +1,4 @@
-<img width="1915" height="823" alt="image" src="https://github.com/user-attachments/assets/a0cf5b83-17b6-4463-8b63-587f6f25fcb6" /># Sistem Manajemen Rental Mobil (PBO Python GUI & SBD PostgreSQL)
+Sistem Manajemen Rental Mobil (PBO Python GUI & SBD PostgreSQL)
 
 Aplikasi desktop berorientasi objek (**Python 3 + PySide6 GUI**) untuk mengelola operasional penyewaan mobil multi-cabang yang terintegrasi penuh dengan basis data relasional **PostgreSQL** (9 tabel, 4 skenario transaksi ACID, 5 *query* kompleks, *Trigger* denda otomatis, dan *Stored Procedure* pengembalian unit).
 
